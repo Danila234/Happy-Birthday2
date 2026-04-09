@@ -1,0 +1,197 @@
+export default class PreloadScene extends Phaser.Scene {
+    private progressBar: any = null;
+    private progressText: any = null;
+    private loadingText: any = null;
+    private dotsCount: number = 0;
+    private dotsTimer: any = null;
+    private barBg: any = null;
+    private hearts: any[] = [];
+    
+    constructor() {
+        super('PreloadScene1');
+    }
+
+    create() {
+        // Чёрный фон
+        this.cameras.main.setBackgroundColor(0x000000);
+        
+        // Крупный пиксельный текст "ЗАГРУЗКА"
+        this.loadingText = this.add.text(576, 300, 'ЗАГРУЗКА', {
+            fontFamily: '"Press Start 2P", "Courier New", monospace',
+            fontSize: '48px',  // крупнее
+            color: '#ffffff',
+            align: 'center'
+        }).setOrigin(0.5);
+        
+        // Анимированные точки
+        this.dotsTimer = this.time.addEvent({
+            delay: 400,
+            callback: () => {
+                this.dotsCount++;
+                let dots = '';
+                for (let i = 0; i < (this.dotsCount % 4); i++) {
+                    dots += '.';
+                }
+                this.loadingText.setText('ЗАГРУЗКА' + dots);
+            },
+            loop: true
+        });
+        
+        // Крупная белая рамка для прогресс-бара
+        this.barBg = this.add.rectangle(576, 450, 500, 24, 0x000000);
+        this.barBg.setOrigin(0.5);
+        this.barBg.setStrokeStyle(3, 0xffffff);
+        
+        // Крупный белый прогресс-бар
+        this.progressBar = this.add.rectangle(326, 450, 0, 18, 0xffffff);
+        this.progressBar.setOrigin(0, 0.5);
+        
+        // Крупный текст процентов
+        this.progressText = this.add.text(576, 510, '0%', {
+            fontFamily: '"Press Start 2P", "Courier New", monospace',
+            fontSize: '24px',  // крупнее
+            color: '#ffffff',
+            align: 'center'
+        }).setOrigin(0.5);
+        
+        // Создаём сердечки
+        this.createHearts();
+        
+        // Имитация загрузки
+        let progress = 0;
+        const loadTimer = this.time.addEvent({
+            delay: 50,
+            callback: () => {
+                progress += 1;
+                if (progress >= 100) {
+                    progress = 100;
+                    loadTimer.remove();
+                    this.dotsTimer.remove();
+                    this.finishLoading();
+                }
+                
+                const width = (progress / 100) * 500;
+                this.progressBar.width = width;
+                this.progressText.setText(Math.floor(progress) + '%');
+                
+                this.updateHearts(progress);
+            },
+            repeat: 99
+        });
+    }
+    
+    createHearts() {
+        // Сердечки равномерно над шкалой загрузки
+        const leftEdge = 326;   // левый край шкалы
+        const rightEdge = 826;  // правый край шкалы
+        const step = (rightEdge - leftEdge) / 4;
+        
+        for (let i = 0; i < 5; i++) {
+            const x = leftEdge + i * step;
+            const heart = this.add.container(x, 410);
+            this.drawPixelHeart(heart, 0xff6666);
+            heart.setScale(1);  // крупнее
+            heart.setVisible(false);
+            this.hearts.push(heart);
+        }
+    }
+    
+    drawPixelHeart(container: any, color: number) {
+        const heartPixels = [
+            " XX XX ",
+            "XXXXXXX",
+            "XXXXXXX",
+            " XXXXX ",
+            "  XXX  ",
+            "   X   "
+        ];
+        
+        const pixelSize = 4;  // крупнее
+        const offsetX = - (heartPixels[0].length * pixelSize) / 2;
+        const offsetY = - (heartPixels.length * pixelSize) / 2;
+        
+        for (let row = 0; row < heartPixels.length; row++) {
+            for (let col = 0; col < heartPixels[row].length; col++) {
+                if (heartPixels[row][col] === 'X') {
+                    const pixel = this.add.rectangle(
+                        offsetX + col * pixelSize,
+                        offsetY + row * pixelSize,
+                        pixelSize - 0.5,
+                        pixelSize - 0.5,
+                        color
+                    );
+                    container.add(pixel);
+                }
+            }
+        }
+        
+        container.setScale(0);
+        this.tweens.add({
+            targets: container,
+            scale: 1,
+            duration: 300,
+            ease: 'Back.easeOut'
+        });
+    }
+    
+    updateHearts(progress: number) {
+        const activeCount = Math.floor(progress / 20);
+        
+        for (let i = 0; i < this.hearts.length; i++) {
+            const heart = this.hearts[i];
+            const shouldBeVisible = i < activeCount;
+            
+            if (shouldBeVisible && !heart.visible) {
+                heart.setVisible(true);
+                this.heartPulse(heart);
+            } else if (!shouldBeVisible && heart.visible) {
+                heart.setVisible(false);
+            }
+        }
+    }
+    
+    heartPulse(heart: any) {
+        this.tweens.add({
+            targets: heart,
+            scale: 1.2,
+            duration: 100,
+            yoyo: true,
+            repeat: 2,
+            onComplete: () => {
+                this.tweens.add({
+                    targets: heart,
+                    scale: 1,
+                    duration: 800,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: 'Sine.easeInOut'
+                });
+            }
+        });
+        
+        const glow = this.add.rectangle(heart.x, heart.y, 30, 30, 0xff0000, 0.3);
+        glow.setOrigin(0.5);
+        this.tweens.add({
+            targets: glow,
+            alpha: 0,
+            scale: 1.8,
+            duration: 300,
+            onComplete: () => glow.destroy()
+        });
+    }
+    
+    finishLoading() {
+        this.loadingText.setText('ГОТОВО!');
+        this.progressText.setText('100%');
+        this.progressBar.width = 500;
+        
+        this.tweens.add({
+            targets: [this.loadingText, this.progressBar, this.barBg, this.progressText, ...this.hearts],
+            alpha: 0,
+            duration: 500,
+            onComplete: () => {
+                this.scene.start('Game');
+            }
+        });
+    }
+}
